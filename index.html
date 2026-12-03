@@ -1,0 +1,393 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Wormsurve - Worm Survival</title>
+    <meta charset="UTF-8">
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #102a43;
+            color: white;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 {
+            color: #7df9a5;
+        }
+
+        .game-container {
+            max-width: 750px;
+            margin: auto;
+            background: #183b56;
+            padding: 20px;
+            border-radius: 15px;
+        }
+
+        canvas {
+            background: #d9f99d;
+            border: 5px solid #65a765;
+            border-radius: 8px;
+            max-width: 100%;
+        }
+
+        .info {
+            display: flex;
+            justify-content: space-around;
+            flex-wrap: wrap;
+            margin: 15px;
+            gap: 10px;
+        }
+
+        .info div {
+            background: #244e70;
+            padding: 12px;
+            border-radius: 10px;
+        }
+
+        button {
+            padding: 12px 20px;
+            margin: 8px;
+            border: none;
+            border-radius: 8px;
+            background: #43d17d;
+            color: #102a43;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #7df9a5;
+        }
+
+        #queueDisplay {
+            background: #244e70;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 15px;
+            word-wrap: break-word;
+        }
+
+        #message {
+            color: #7df9a5;
+            font-weight: bold;
+        }
+
+        .controls {
+            margin-top: 15px;
+        }
+
+        .controls button {
+            width: 55px;
+            padding: 12px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>🐛 WORMSURVE - WORM SURVIVAL</h1>
+
+    <div class="game-container">
+
+        <div class="info">
+            <div>Score: <span id="score">0</span></div>
+            <div>Length: <span id="length">3</span></div>
+            <div>Time: <span id="time">0</span> sec</div>
+        </div>
+
+        <canvas id="game" width="400" height="400"></canvas>
+
+        <p id="message">Press Start Game to play!</p>
+
+        <button onclick="startGame()">Start Game</button>
+        <button onclick="restartGame()">Restart</button>
+
+        <h3>Worm Body - Queue (FIFO)</h3>
+        <div id="queueDisplay">Queue Empty</div>
+
+        <div class="controls">
+            <div>
+                <button onclick="changeDirection('UP')">⬆</button>
+            </div>
+            <div>
+                <button onclick="changeDirection('LEFT')">⬅</button>
+                <button onclick="changeDirection('DOWN')">⬇</button>
+                <button onclick="changeDirection('RIGHT')">➡</button>
+            </div>
+            <p>Use Arrow Keys to Move</p>
+        </div>
+
+    </div>
+
+    <script>
+        const canvas = document.getElementById("game");
+        const ctx = canvas.getContext("2d");
+
+        const cell = 20;
+        const grid = 20;
+
+        let worm;
+        let food;
+        let obstacles;
+        let direction;
+        let nextDirection;
+        let score;
+        let timer;
+        let gameRunning;
+        let gameEnded;
+        let interval;
+        let startTime;
+
+        function resetVariables() {
+            worm = [
+                {x: 5, y: 10},
+                {x: 6, y: 10},
+                {x: 7, y: 10}
+            ];
+
+            direction = "RIGHT";
+            nextDirection = "RIGHT";
+            score = 0;
+            timer = 0;
+            gameRunning = false;
+            gameEnded = false;
+
+            obstacles = [
+                {x: 4, y: 4}, {x: 5, y: 4},
+                {x: 14, y: 4}, {x: 15, y: 4},
+                {x: 9, y: 7}, {x: 10, y: 7},
+                {x: 3, y: 14}, {x: 4, y: 14},
+                {x: 15, y: 14}, {x: 16, y: 14}
+            ];
+
+            food = {x: 12, y: 10};
+        }
+
+        function drawBoard() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Grid
+            for (let y = 0; y < grid; y++) {
+                for (let x = 0; x < grid; x++) {
+                    ctx.fillStyle = (x + y) % 2 === 0
+                        ? "#b8f0a0" : "#a0e68c";
+
+                    ctx.fillRect(x * cell, y * cell, cell, cell);
+                }
+            }
+
+            // Obstacles
+            obstacles.forEach(o => {
+                ctx.fillStyle = "#9b4b25";
+                ctx.fillRect(o.x * cell, o.y * cell, cell, cell);
+
+                ctx.strokeStyle = "#653018";
+                ctx.strokeRect(o.x * cell, o.y * cell, cell, cell);
+            });
+
+            // Food
+            ctx.fillStyle = "#ff4757";
+            ctx.beginPath();
+            ctx.arc(
+                food.x * cell + cell / 2,
+                food.y * cell + cell / 2,
+                cell / 2 - 2,
+                0,
+                Math.PI * 2
+            );
+            ctx.fill();
+
+            // Worm
+            worm.forEach((part, i) => {
+                ctx.fillStyle = i === worm.length - 1
+                    ? "#1769aa" : "#f5b942";
+
+                ctx.fillRect(
+                    part.x * cell + 1,
+                    part.y * cell + 1,
+                    cell - 2,
+                    cell - 2
+                );
+
+                ctx.strokeStyle = "#173f5f";
+                ctx.strokeRect(
+                    part.x * cell + 1,
+                    part.y * cell + 1,
+                    cell - 2,
+                    cell - 2
+                );
+            });
+
+            // Eyes
+            const head = worm[worm.length - 1];
+
+            ctx.fillStyle = "white";
+            ctx.fillRect(head.x * cell + 5, head.y * cell + 5, 4, 4);
+            ctx.fillRect(head.x * cell + 12, head.y * cell + 5, 4, 4);
+        }
+
+        function updateQueue() {
+            document.getElementById("queueDisplay").innerText =
+                worm.map(p => "(" + p.x + "," + p.y + ")").join(" → ");
+
+            document.getElementById("score").innerText = score;
+            document.getElementById("length").innerText = worm.length;
+            document.getElementById("time").innerText = timer;
+        }
+
+        function createFood() {
+            let newFood;
+
+            do {
+                newFood = {
+                    x: Math.floor(Math.random() * grid),
+                    y: Math.floor(Math.random() * grid)
+                };
+            } while (
+                worm.some(p => p.x === newFood.x && p.y === newFood.y) ||
+                obstacles.some(o => o.x === newFood.x && o.y === newFood.y)
+            );
+
+            food = newFood;
+        }
+
+        function moveWorm() {
+            if (!gameRunning) return;
+
+            direction = nextDirection;
+
+            let head = worm[worm.length - 1];
+            let newHead = {x: head.x, y: head.y};
+
+            if (direction === "UP") newHead.y--;
+            if (direction === "DOWN") newHead.y++;
+            if (direction === "LEFT") newHead.x--;
+            if (direction === "RIGHT") newHead.x++;
+
+            // Wall collision
+            if (
+                newHead.x < 0 || newHead.x >= grid ||
+                newHead.y < 0 || newHead.y >= grid
+            ) {
+                endGame("Game Over! You hit the wall.");
+                return;
+            }
+
+            // Food check
+            let eating = newHead.x === food.x && newHead.y === food.y;
+
+            // Tail moves unless food is eaten
+            if (!eating) {
+                worm.shift();
+            }
+
+            // Body collision
+            if (worm.some(p => p.x === newHead.x && p.y === newHead.y)) {
+                endGame("Game Over! You hit your body.");
+                return;
+            }
+
+            // Obstacle collision
+            if (obstacles.some(o => o.x === newHead.x && o.y === newHead.y)) {
+                endGame("Game Over! You hit an obstacle.");
+                return;
+            }
+
+            // Enqueue new head
+            worm.push(newHead);
+
+            if (eating) {
+                score += 10;
+                createFood();
+            }
+
+            drawBoard();
+            updateQueue();
+        }
+
+        function changeDirection(newDir) {
+            if (!gameRunning) return;
+
+            if (newDir === "UP" && direction !== "DOWN")
+                nextDirection = "UP";
+
+            if (newDir === "DOWN" && direction !== "UP")
+                nextDirection = "DOWN";
+
+            if (newDir === "LEFT" && direction !== "RIGHT")
+                nextDirection = "LEFT";
+
+            if (newDir === "RIGHT" && direction !== "LEFT")
+                nextDirection = "RIGHT";
+        }
+
+        document.addEventListener("keydown", function(e) {
+            if (e.key === "ArrowUp") changeDirection("UP");
+            if (e.key === "ArrowDown") changeDirection("DOWN");
+            if (e.key === "ArrowLeft") changeDirection("LEFT");
+            if (e.key === "ArrowRight") changeDirection("RIGHT");
+
+            if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key))
+                e.preventDefault();
+        });
+
+        function startGame() {
+            if (gameRunning || gameEnded) return;
+
+            gameRunning = true;
+            startTime = Date.now();
+
+            document.getElementById("message").innerText = "Game Started!";
+
+            interval = setInterval(moveWorm, 180);
+
+            timerInterval();
+        }
+
+        function timerInterval() {
+            let timeInterval = setInterval(() => {
+                if (!gameRunning) {
+                    clearInterval(timeInterval);
+                    return;
+                }
+
+                timer = Math.floor((Date.now() - startTime) / 1000);
+                updateQueue();
+            }, 1000);
+        }
+
+        function endGame(msg) {
+            gameRunning = false;
+            gameEnded = true;
+
+            clearInterval(interval);
+
+            document.getElementById("message").innerText =
+                msg + " Final Score: " + score;
+
+            drawBoard();
+            updateQueue();
+        }
+
+        function restartGame() {
+            clearInterval(interval);
+
+            resetVariables();
+            drawBoard();
+            updateQueue();
+
+            document.getElementById("message").innerText =
+                "Press Start Game to play!";
+        }
+
+        resetVariables();
+        drawBoard();
+        updateQueue();
+    </script>
+
+</body>
+</html>
